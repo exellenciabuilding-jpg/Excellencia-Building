@@ -89,7 +89,27 @@ jobs:
         working-directory: .
         env:
           ESPACE: ${{ inputs.espace }}
-        run: node -e "const fs=require('fs');const f='build/site/index.html';let h=fs.readFileSync(f,'utf8');const M=({comptable:'comptable',ingenieur:'ingenieur',architecte:'architecte',direction:'direction',rh:'administration',magasinier:'magasin','chef-de-projet':'chantier','conducteur-travaux':'chantier',formateur:'formation',commercial:'commercial',achats:'achats'})[process.env.ESPACE];if(!M){console.log('Aucun espace impose (tous les espaces)');process.exit(0)}const m=/<head[^>]*>/i.exec(h);if(!m)throw new Error('head introuvable');const t='<script>try{localStorage.setItem(\'exb_espace\',\''+M+'\')}catch(e){}</script>';h=h.slice(0,m.index+m[0].length)+t+h.slice(m.index+m[0].length);fs.writeFileSync(f,h)"
+        run: |
+          node - <<'JSEND'
+          const fs=require('fs');
+          const MAP={comptable:'comptable',ingenieur:'ingenieur',architecte:'architecte',direction:'direction',rh:'administration',magasinier:'magasin','chef-de-projet':'chantier','conducteur-travaux':'chantier',formateur:'formation',commercial:'commercial',achats:'achats'};
+          const E=process.env.ESPACE||'';
+          const out=m=>{console.log(m);if(process.env.GITHUB_STEP_SUMMARY)fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,m+'\n')};
+          if(E==='polyvalent'||E==='administrateur'){out('Espace : aucun impose, tous les espaces ('+E+').');process.exit(0)}
+          const K=MAP[E];
+          if(!K){console.error('ERREUR : choix inconnu « '+E+' ».');process.exit(1)}
+          const shell=fs.readFileSync('build/site/exb-v99r-shell.js','utf8');
+          const i=shell.indexOf('var ESPACES={');
+          if(i<0){console.error('ERREUR : liste des espaces introuvable dans exb-v99r-shell.js.');process.exit(1)}
+          const blk=shell.slice(i,shell.indexOf('function espaceKey',i));
+          const dispo=[];const rg=/(?:^|[,{\s}])([a-z_]+):\{(?:\s*\/\*[\s\S]*?\*\/)?\s*t:'([^']*)'/g;let x; while((x=rg.exec(blk)))dispo.push([x[1],x[2]]); const t=dispo.find(d=>d[0]===K); if(!t){console.error('ERREUR : l\'espace « '+K+' » n\'existe plus dans le logiciel. Espaces actuels : '+dispo.map(d=>d[0]).join(', '));process.exit(1)}
+          const f='build/site/index.html';let h=fs.readFileSync(f,'utf8');
+          const m=/<head[^>]*>/i.exec(h);if(!m){console.error('ERREUR : head introuvable dans index.html');process.exit(1)}
+          const tag='<script>try{localStorage.setItem(\'exb_espace\',\''+K+'\')}catch(e){}</script>';
+          h=h.slice(0,m.index+m[0].length)+tag+h.slice(m.index+m[0].length);fs.writeFileSync(f,h);
+          if(fs.readFileSync(f,'utf8').indexOf(tag)<0){console.error('ERREUR : espace non ecrit dans index.html');process.exit(1)}
+          out('Espace impose : '+t[1]+' (cle '+K+') pour le choix « '+E+' ».');
+          JSEND
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
       - uses: actions/setup-java@v4
@@ -169,7 +189,27 @@ jobs:
       - name: Espace
         env:
           ESPACE: ${{ inputs.espace }}
-        run: node -e "const fs=require('fs');const f='build/site/index.html';let h=fs.readFileSync(f,'utf8');const M=({comptable:'comptable',ingenieur:'ingenieur',architecte:'architecte',direction:'direction',rh:'administration',magasinier:'magasin','chef-de-projet':'chantier','conducteur-travaux':'chantier',formateur:'formation',commercial:'commercial',achats:'achats'})[process.env.ESPACE];if(!M){console.log('Aucun espace impose (tous les espaces)');process.exit(0)}const m=/<head[^>]*>/i.exec(h);if(!m)throw new Error('head introuvable');const t='<script>try{localStorage.setItem(\'exb_espace\',\''+M+'\')}catch(e){}</script>';h=h.slice(0,m.index+m[0].length)+t+h.slice(m.index+m[0].length);fs.writeFileSync(f,h)"
+        run: |
+          node - <<'JSEND'
+          const fs=require('fs');
+          const MAP={comptable:'comptable',ingenieur:'ingenieur',architecte:'architecte',direction:'direction',rh:'administration',magasinier:'magasin','chef-de-projet':'chantier','conducteur-travaux':'chantier',formateur:'formation',commercial:'commercial',achats:'achats'};
+          const E=process.env.ESPACE||'';
+          const out=m=>{console.log(m);if(process.env.GITHUB_STEP_SUMMARY)fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,m+'\n')};
+          if(E==='polyvalent'||E==='administrateur'){out('Espace : aucun impose, tous les espaces ('+E+').');process.exit(0)}
+          const K=MAP[E];
+          if(!K){console.error('ERREUR : choix inconnu « '+E+' ».');process.exit(1)}
+          const shell=fs.readFileSync('build/site/exb-v99r-shell.js','utf8');
+          const i=shell.indexOf('var ESPACES={');
+          if(i<0){console.error('ERREUR : liste des espaces introuvable dans exb-v99r-shell.js.');process.exit(1)}
+          const blk=shell.slice(i,shell.indexOf('function espaceKey',i));
+          const dispo=[];const rg=/(?:^|[,{\s}])([a-z_]+):\{(?:\s*\/\*[\s\S]*?\*\/)?\s*t:'([^']*)'/g;let x; while((x=rg.exec(blk)))dispo.push([x[1],x[2]]); const t=dispo.find(d=>d[0]===K); if(!t){console.error('ERREUR : l\'espace « '+K+' » n\'existe plus dans le logiciel. Espaces actuels : '+dispo.map(d=>d[0]).join(', '));process.exit(1)}
+          const f='build/site/index.html';let h=fs.readFileSync(f,'utf8');
+          const m=/<head[^>]*>/i.exec(h);if(!m){console.error('ERREUR : head introuvable dans index.html');process.exit(1)}
+          const tag='<script>try{localStorage.setItem(\'exb_espace\',\''+K+'\')}catch(e){}</script>';
+          h=h.slice(0,m.index+m[0].length)+tag+h.slice(m.index+m[0].length);fs.writeFileSync(f,h);
+          if(fs.readFileSync(f,'utf8').indexOf(tag)<0){console.error('ERREUR : espace non ecrit dans index.html');process.exit(1)}
+          out('Espace impose : '+t[1]+' (cle '+K+') pour le choix « '+E+' ».');
+          JSEND
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
       - run: npm install && npm install --no-save --no-audit sharp
@@ -185,14 +225,7 @@ jobs:
       - name: Preparer
         working-directory: build/electron
         run: node scripts/prepare.js
-      - name: Compiler l'EXE
-        working-directory: build/electron
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -o pipefail
-          npx electron-builder --win $CIBLE_EXE --x64 --publish $PUBLIER 2>&1 | tee ../../compile-log.txt
-      - name: Resume de l'erreur (lisible sur telephone)
+      - name: Compiler l'EXE working-directory: build/electron env: GH_TOKEN: ${{ secrets.GITHUB_TOKEN }} run: | set -o pipefail npx electron-builder --win $CIBLE_EXE --x64 --publish $PUBLIER 2>&1 | tee ../../compile-log.txt - name: Resume de l'erreur (lisible sur telephone)
         if: ${{ failure() && hashFiles('compile-log.txt') != '' }}
         run: |
           {
@@ -215,5 +248,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: EXE-equipe-${{ inputs.espace }}
-          path: build/electron/dist/*.exe
-          retention-days: 30
+          path: build/electron/dist/*.exe retention-days: 30
