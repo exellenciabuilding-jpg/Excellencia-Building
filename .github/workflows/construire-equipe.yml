@@ -102,7 +102,10 @@ jobs:
           const i=shell.indexOf('var ESPACES={');
           if(i<0){console.error('ERREUR : liste des espaces introuvable dans exb-v99r-shell.js.');process.exit(1)}
           const blk=shell.slice(i,shell.indexOf('function espaceKey',i));
-          const dispo=[];const rg=/(?:^|[,{\s}])([a-z_]+):\{(?:\s*\/\*[\s\S]*?\*\/)?\s*t:'([^']*)'/g;let x; while((x=rg.exec(blk)))dispo.push([x[1],x[2]]); const t=dispo.find(d=>d[0]===K); if(!t){console.error('ERREUR : l\'espace « '+K+' » n\'existe plus dans le logiciel. Espaces actuels : '+dispo.map(d=>d[0]).join(', '));process.exit(1)}
+          const dispo=[];const rg=/(?:^|[,{\s}])([a-z_]+):\{(?:\s*\/\*[\s\S]*?\*\/)?\s*t:'([^']*)'/g;let x;
+          while((x=rg.exec(blk)))dispo.push([x[1],x[2]]);
+          const t=dispo.find(d=>d[0]===K);
+          if(!t){console.error('ERREUR : l\'espace « '+K+' » n\'existe plus dans le logiciel. Espaces actuels : '+dispo.map(d=>d[0]).join(', '));process.exit(1)}
           const f='build/site/index.html';let h=fs.readFileSync(f,'utf8');
           const m=/<head[^>]*>/i.exec(h);if(!m){console.error('ERREUR : head introuvable dans index.html');process.exit(1)}
           const tag='<script>try{localStorage.setItem(\'exb_espace\',\''+K+'\')}catch(e){}</script>';
@@ -202,7 +205,10 @@ jobs:
           const i=shell.indexOf('var ESPACES={');
           if(i<0){console.error('ERREUR : liste des espaces introuvable dans exb-v99r-shell.js.');process.exit(1)}
           const blk=shell.slice(i,shell.indexOf('function espaceKey',i));
-          const dispo=[];const rg=/(?:^|[,{\s}])([a-z_]+):\{(?:\s*\/\*[\s\S]*?\*\/)?\s*t:'([^']*)'/g;let x; while((x=rg.exec(blk)))dispo.push([x[1],x[2]]); const t=dispo.find(d=>d[0]===K); if(!t){console.error('ERREUR : l\'espace « '+K+' » n\'existe plus dans le logiciel. Espaces actuels : '+dispo.map(d=>d[0]).join(', '));process.exit(1)}
+          const dispo=[];const rg=/(?:^|[,{\s}])([a-z_]+):\{(?:\s*\/\*[\s\S]*?\*\/)?\s*t:'([^']*)'/g;let x;
+          while((x=rg.exec(blk)))dispo.push([x[1],x[2]]);
+          const t=dispo.find(d=>d[0]===K);
+          if(!t){console.error('ERREUR : l\'espace « '+K+' » n\'existe plus dans le logiciel. Espaces actuels : '+dispo.map(d=>d[0]).join(', '));process.exit(1)}
           const f='build/site/index.html';let h=fs.readFileSync(f,'utf8');
           const m=/<head[^>]*>/i.exec(h);if(!m){console.error('ERREUR : head introuvable dans index.html');process.exit(1)}
           const tag='<script>try{localStorage.setItem(\'exb_espace\',\''+K+'\')}catch(e){}</script>';
@@ -225,7 +231,14 @@ jobs:
       - name: Preparer
         working-directory: build/electron
         run: node scripts/prepare.js
-      - name: Compiler l'EXE working-directory: build/electron env: GH_TOKEN: ${{ secrets.GITHUB_TOKEN }} run: | set -o pipefail npx electron-builder --win $CIBLE_EXE --x64 --publish $PUBLIER 2>&1 | tee ../../compile-log.txt - name: Resume de l'erreur (lisible sur telephone)
+      - name: Compiler l'EXE
+        working-directory: build/electron
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -o pipefail
+          npx electron-builder --win $CIBLE_EXE --x64 --publish $PUBLIER 2>&1 | tee ../../compile-log.txt
+      - name: Resume de l'erreur (lisible sur telephone)
         if: ${{ failure() && hashFiles('compile-log.txt') != '' }}
         run: |
           {
@@ -248,4 +261,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: EXE-equipe-${{ inputs.espace }}
-          path: build/electron/dist/*.exe retention-days: 30
+          path: build/electron/dist/*.exe
+          retention-days: 30
