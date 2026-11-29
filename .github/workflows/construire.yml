@@ -24,19 +24,13 @@ jobs:
       - name: Dezipper
         working-directory: .
         run: |
-          shopt -s nullglob nocaseglob
-          FILES=()
-          for Z in logiciel-*.zip; do case "$Z" in *" ("*) ;; *) FILES+=("$Z");; esac; done
-          for Z in logiciel-*.zip; do case "$Z" in *" ("*) FILES+=("$Z");; esac; done
-          shopt -u nullglob nocaseglob
+          # Dezippe TOUS les zip du depot (sauf cle-de-signature), dans l'ordre naturel des numeros de version.
+          # Les noms n'ont pas d'importance, seul l'ordre compte : logiciel complet, puis OCR, puis correctifs plus recents.
           mkdir -p build
+          mapfile -t FILES < <(ls -1 | grep -iE '\.zip$' | grep -viE 'cle-de-signature' | sort -V)
           if [ "${#FILES[@]}" -gt 0 ]; then
             echo "Archives du logiciel (fusionnees) :"
             for Z in "${FILES[@]}"; do echo " - $Z"; unzip -oq "$Z" -d build; done
-          elif ls *.[zZ][iI][pP] >/dev/null 2>&1; then
-            Z="$(ls -1S *.[zZ][iI][pP] | head -n 1)"
-            echo "Zip utilise (le plus gros) : $Z"
-            unzip -oq "$Z" -d build
           elif [ -d electron ] && [ -d site ]; then
             echo "Pas de zip : le depot contient deja le logiciel"
             tar --exclude=./build --exclude=./.git -cf - . | tar -xf - -C build
@@ -53,9 +47,13 @@ jobs:
           ls build
           if [ ! -f build/package.json ] || [ ! -d build/electron ] || [ ! -d build/site ]; then
             echo "ERREUR : il manque package.json, electron/ ou site/ dans build."
-            echo "Le depot doit contenir les archives logiciel-...-partie-1-sur-2.zip ET logiciel-...-partie-2-sur-2.zip (ou le zip complet du depot)."
             exit 1
           fi
+          if [ -z "$(ls -A build/site/vendor/tesseract 2>/dev/null)" ]; then
+            echo "ERREUR : moteur OCR absent (site/vendor/tesseract/ vide ou manquant). Deposez le zip OCR dans le depot."
+            exit 1
+          fi
+          echo "OCR present : $(ls build/site/vendor/tesseract | wc -l) fichiers"
       - name: Marque
         working-directory: .
         env:
@@ -102,19 +100,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Dezipper
         run: |
-          shopt -s nullglob nocaseglob
-          FILES=()
-          for Z in logiciel-*.zip; do case "$Z" in *" ("*) ;; *) FILES+=("$Z");; esac; done
-          for Z in logiciel-*.zip; do case "$Z" in *" ("*) FILES+=("$Z");; esac; done
-          shopt -u nullglob nocaseglob
+          # Dezippe TOUS les zip du depot (sauf cle-de-signature), dans l'ordre naturel des numeros de version.
           mkdir -p build
+          mapfile -t FILES < <(ls -1 | grep -iE '\.zip$' | grep -viE 'cle-de-signature' | sort -V)
           if [ "${#FILES[@]}" -gt 0 ]; then
             echo "Archives du logiciel (fusionnees) :"
             for Z in "${FILES[@]}"; do echo " - $Z"; 7z x "$Z" -obuild -y > /dev/null || [ $? -eq 1 ]; done
-          elif ls *.[zZ][iI][pP] >/dev/null 2>&1; then
-            Z="$(ls -1S *.[zZ][iI][pP] | head -n 1)"
-            echo "Zip utilise (le plus gros) : $Z"
-            7z x "$Z" -obuild -y > /dev/null || [ $? -eq 1 ]
           elif [ -d electron ] && [ -d site ]; then
             echo "Pas de zip : le depot contient deja le logiciel"
             tar --exclude=./build --exclude=./.git -cf - . | tar -xf - -C build
@@ -131,9 +122,13 @@ jobs:
           ls build
           if [ ! -f build/package.json ] || [ ! -d build/electron ] || [ ! -d build/site ]; then
             echo "ERREUR : il manque package.json, electron/ ou site/ dans build."
-            echo "Le depot doit contenir les archives logiciel-...-partie-1-sur-2.zip ET logiciel-...-partie-2-sur-2.zip (ou le zip complet du depot)."
             exit 1
           fi
+          if [ -z "$(ls -A build/site/vendor/tesseract 2>/dev/null)" ]; then
+            echo "ERREUR : moteur OCR absent (site/vendor/tesseract/ vide ou manquant). Deposez le zip OCR dans le depot."
+            exit 1
+          fi
+          echo "OCR present : $(ls build/site/vendor/tesseract | wc -l) fichiers"
       - name: Marque
         env:
           BRAND: '{"version":1,"name":"Excellencia Building","short":"Excellencia","appId":"com.excellencia.building","publicUrl":"https://excellenciabuilding1.netlify.app"}'
