@@ -28,6 +28,8 @@ on:
           - APK
           - EXE-portable
           - EXE-installateur
+permissions:
+  contents: write
 jobs:
   apk:
     if: ${{ inputs.cible == 'APK' }}
@@ -126,17 +128,15 @@ jobs:
         working-directory: build/android
       - run: cp build/android/app/build/outputs/apk/debug/app-debug.apk Excellencia-Equipe-${{ inputs.espace }}.apk
         working-directory: .
-      - uses: actions/upload-artifact@v4
-        with:
-          name: APK-equipe-${{ inputs.espace }}
-          path: Excellencia-Equipe-${{ inputs.espace }}.apk
-          retention-days: 30
+      - name: Publier l'APK dans Releases
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "equipe-apk-${{ inputs.espace }}-${{ github.run_number }}-${{ github.run_attempt }}" Excellencia-Equipe-${{ inputs.espace }}.apk --title "APK equipe ${{ inputs.espace }} ${{ github.run_number }}" --prerelease
   exe:
     if: ${{ startsWith(inputs.cible, 'EXE') }}
     runs-on: windows-latest
     timeout-minutes: 45
-    permissions:
-      contents: write
     defaults:
       run:
         shell: bash
@@ -252,14 +252,7 @@ jobs:
             tail -n 40 compile-log.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
-        if: ${{ failure() && hashFiles('compile-log.txt') != '' }}
-        with:
-          name: journal-compilation-exe
-          path: compile-log.txt
-          retention-days: 7
-      - uses: actions/upload-artifact@v4
-        with:
-          name: EXE-equipe-${{ inputs.espace }}
-          path: build/electron/dist/*.exe
-          retention-days: 30
+      - name: Publier l'EXE dans Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "equipe-exe-${{ inputs.espace }}-${{ github.run_number }}-${{ github.run_attempt }}" build/electron/dist/*.exe --title "EXE equipe ${{ inputs.espace }} ${{ github.run_number }}" --prerelease
