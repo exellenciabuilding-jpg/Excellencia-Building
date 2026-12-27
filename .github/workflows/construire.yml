@@ -72,7 +72,7 @@ jobs:
           EXB_OWNER: '1'
         run: |
           set -o pipefail
-          npx electron-builder --win nsis portable --x64 --publish never 2>&1 | tee ../../compile-log.txt
+          npx electron-builder --win nsis --x64 --publish never 2>&1 | tee ../../compile-log.txt
       - name: Resume de l'erreur (lisible sur telephone)
         if: ${{ failure() && hashFiles('compile-log.txt') != '' }}
         run: |
