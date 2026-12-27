@@ -1,1 +1,144 @@
-j
+name: Construire EXE equipe (un membre au choix)
+on:
+  workflow_dispatch:
+    inputs:
+      espace:
+        description: Pour quel membre ? (polyvalent et administrateur = tous les espaces)
+        type: choice
+        default: comptable
+        options:
+          - comptable
+          - ingenieur
+          - architecte
+          - direction
+          - rh
+          - magasinier
+          - chef-de-projet
+          - conducteur-travaux
+          - formateur
+          - commercial
+          - achats
+          - polyvalent
+          - administrateur
+permissions:
+  contents: write
+jobs:
+  exe:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dezipper
+        run: |
+          shopt -s nullglob nocaseglob
+          BASE=(); OVER=()
+          for Z in logiciel-*.zip; do case "$Z" in *" ("*) ;; *) BASE+=("$Z");; esac; done
+          for Z in logiciel-*.zip; do case "$Z" in *" ("*) BASE+=("$Z");; esac; done
+          for Z in *.zip; do case "${Z,,}" in logiciel-*) ;; *) OVER+=("$Z");; esac; done
+          shopt -u nullglob nocaseglob
+          mkdir -p build
+          if [ "${#BASE[@]}" -gt 0 ]; then
+            echo "Archives du logiciel (base, fusionnees) :"
+            for Z in "${BASE[@]}"; do echo " - $Z"; 7z x "$Z" -obuild -y > /dev/null || [ $? -eq 1 ]; done
+          fi
+          if [ "${#OVER[@]}" -gt 0 ]; then
+            echo "Autres zips (appliques par-dessus la base) :"
+            for Z in "${OVER[@]}"; do echo " - $Z"; 7z x "$Z" -obuild -y > /dev/null || [ $? -eq 1 ]; done
+          fi
+          if [ "${#BASE[@]}" -eq 0 ] && [ "${#OVER[@]}" -eq 0 ]; then
+            if [ -d electron ] && [ -d site ]; then
+              echo "Pas de zip : le depot contient deja le logiciel"
+              tar --exclude=./build --exclude=./.git -cf - . | tar -xf - -C build
+            else
+              echo "ERREUR : aucun zip et pas de dossier electron/ + site/ a la racine"
+              exit 1
+            fi
+          fi
+          if [ ! -f build/package.json ]; then
+            P="$(find build -maxdepth 3 -name package.json -not -path '*/node_modules/*' | while read -r f; do d="$(dirname "$f")"; if [ -d "$d/electron" ] && [ -d "$d/site" ]; then echo "$d"; break; fi; done)"
+            echo "Dossier du logiciel trouve : $P"
+            if [ -n "$P" ]; then cp -a "$P"/. build/; fi
+          fi
+          echo "Contenu de build :"
+          ls build
+          if [ ! -f build/package.json ] || [ ! -d build/electron ] || [ ! -d build/site ]; then
+            echo "ERREUR : il manque package.json, electron/ ou site/ dans build."
+            echo "Le depot doit contenir logiciel-...zip (le logiciel complet, avec electron/ + site/ + package.json)."
+            exit 1
+          fi
+      - name: Marque
+        env:
+          BRAND: '{"version":1,"name":"Excellencia Building","short":"Excellencia","appId":"com.excellencia.building.equipe","publicUrl":"https://excellenciabuilding.netlify.app","supabaseUrl":"https://tqzqkejgkdvznivzsdnq.supabase.co","supabaseKey":"sb_publishable_bV-ayp3yZZgD0sE1xWn4Zw_9d5BSCDx"}'
+        run: mkdir -p build/clients/proprio && node -e "require('fs').writeFileSync('build/clients/proprio/entreprise.json',process.env.BRAND)"
+      - name: Espace
+        env:
+          ESPACE: ${{ inputs.espace }}
+        run: |
+          node - <<'JSEND'
+          const fs=require('fs');
+          const MAP={comptable:'comptable',ingenieur:'ingenieur',architecte:'architecte',direction:'direction',rh:'administration',magasinier:'magasin','chef-de-projet':'chantier','conducteur-travaux':'chantier',formateur:'formation',commercial:'commercial',achats:'achats'};
+          const E=process.env.ESPACE||'';
+          const out=m=>{console.log(m);if(process.env.GITHUB_STEP_SUMMARY)fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,m+'\n')};
+          if(E==='polyvalent'||E==='administrateur'){out('Espace : aucun impose, tous les espaces ('+E+').');process.exit(0)}
+          const K=MAP[E];
+          if(!K){console.error('ERREUR : choix inconnu « '+E+' ».');process.exit(1)}
+          const shell=fs.readFileSync('build/site/exb-v99r-shell.js','utf8');
+          const i=shell.indexOf('var ESPACES={');
+          if(i<0){console.error('ERREUR : liste des espaces introuvable dans exb-v99r-shell.js.');process.exit(1)}
+          const blk=shell.slice(i,shell.indexOf('function espaceKey',i));
+          const dispo=[];const rg=/(?:^|[,{\s}])([a-z_]+):\{(?:\s*\/\*[\s\S]*?\*\/)?\s*t:'([^']*)'/g;let x;
+          while((x=rg.exec(blk)))dispo.push([x[1],x[2]]);
+          const t=dispo.find(d=>d[0]===K);
+          if(!t){console.error('ERREUR : l\'espace « '+K+' » n\'existe plus dans le logiciel. Espaces actuels : '+dispo.map(d=>d[0]).join(', '));process.exit(1)}
+          const f='build/site/index.html';let h=fs.readFileSync(f,'utf8');
+          const m=/<head[^>]*>/i.exec(h);if(!m){console.error('ERREUR : head introuvable dans index.html');process.exit(1)}
+          const tag='<script>try{localStorage.setItem(\'exb_espace\',\''+K+'\')}catch(e){}</script>';
+          h=h.slice(0,m.index+m[0].length)+tag+h.slice(m.index+m[0].length);fs.writeFileSync(f,h);
+          if(fs.readFileSync(f,'utf8').indexOf(tag)<0){console.error('ERREUR : espace non ecrit dans index.html');process.exit(1)}
+          out('Espace impose : '+t[1]+' (cle '+K+') pour le choix « '+E+' ».');
+          JSEND
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: npm install && npm install --no-save --no-audit sharp
+        working-directory: build
+      - run: node scripts/apply-brand.js clients/proprio/entreprise.json
+        working-directory: build
+      - name: Corriger les noms de fichiers
+        working-directory: build/electron
+        run: node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));delete p.build.artifactName;p.build.nsis.artifactName='Excellencia-Equipe-Installateur-\${version}.\${ext}';p.build.portable={artifactName:'Excellencia-Equipe-Portable-\${version}.\${ext}'};fs.writeFileSync('package.json',JSON.stringify(p,null,2))"
+      - name: Installer
+        working-directory: build/electron
+        run: npm install
+      - name: Preparer
+        working-directory: build/electron
+        run: node scripts/prepare.js
+      - name: Compiler l'EXE
+        working-directory: build/electron
+        run: |
+          set -o pipefail
+          npx electron-builder --win nsis --x64 --publish never 2>&1 | tee ../../compile-log.txt
+      - name: Resume de l'erreur (lisible sur telephone)
+        if: ${{ failure() && hashFiles('compile-log.txt') != '' }}
+        run: |
+          {
+            echo "## Erreur de compilation de l'EXE"
+            echo "### Lignes qui parlent d'erreur"
+            echo '```'
+            grep -n -i -E "error|failed|cannot|invalid|unknown|not found|warning:" compile-log.txt | head -40 || true
+            echo '```'
+            echo "### 40 dernieres lignes avant la fin"
+            echo '```'
+            tail -n 40 compile-log.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Publier l'EXE dans Releases (en zip)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd build/electron/dist
+          7z a -tzip ../../../Excellencia-Equipe-${{ inputs.espace }}-exe.zip *.exe > /dev/null
+          cd ../../..
+          gh release create "equipe-exe-${{ inputs.espace }}-${{ github.run_number }}-${{ github.run_attempt }}" Excellencia-Equipe-${{ inputs.espace }}-exe.zip --title "EXE equipe ${{ inputs.espace }} ${{ github.run_number }}" --prerelease
