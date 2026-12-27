@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       espace:
-        description: Pour quel membre ? (polyvalent et administrateur = tous les espaces)
+        description: Pour quel espace ? (tous-les-espaces = polyvalent ou administrateur)
         type: choice
         default: comptable
         options:
@@ -13,13 +13,11 @@ on:
           - direction
           - rh
           - magasinier
-          - chef-de-projet
-          - conducteur-travaux
+          - chantier
           - formateur
           - commercial
           - achats
-          - polyvalent
-          - administrateur
+          - tous-les-espaces
 permissions:
   contents: write
 jobs:
@@ -79,10 +77,10 @@ jobs:
         run: |
           node - <<'JSEND'
           const fs=require('fs');
-          const MAP={comptable:'comptable',ingenieur:'ingenieur',architecte:'architecte',direction:'direction',rh:'administration',magasinier:'magasin','chef-de-projet':'chantier','conducteur-travaux':'chantier',formateur:'formation',commercial:'commercial',achats:'achats'};
+          const MAP={comptable:'comptable',ingenieur:'ingenieur',architecte:'architecte',direction:'direction',rh:'administration',magasinier:'magasin',chantier:'chantier',formateur:'formation',commercial:'commercial',achats:'achats'};
           const E=process.env.ESPACE||'';
           const out=m=>{console.log(m);if(process.env.GITHUB_STEP_SUMMARY)fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,m+'\n')};
-          if(E==='polyvalent'||E==='administrateur'){out('Espace : aucun impose, tous les espaces ('+E+').');process.exit(0)}
+          if(E==='tous-les-espaces'){out('Espace : aucun impose, tous les espaces ('+E+').');process.exit(0)}
           const K=MAP[E];
           if(!K){console.error('ERREUR : choix inconnu « '+E+' ».');process.exit(1)}
           const shell=fs.readFileSync('build/site/exb-v99r-shell.js','utf8');
