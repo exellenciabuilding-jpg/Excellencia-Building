@@ -1,101 +1,16 @@
-name: Construire APK et EXE proprietaire
+name: Construire EXE proprietaire
 on:
   workflow_dispatch:
-    inputs:
-      cible:
-        description: Que construire ?
-        type: choice
-        default: APK
-        options:
-          - APK
-          - EXE-portable
-          - EXE-installateur
-          - EXE-installateur-publier
 permissions:
   contents: write
 jobs:
-  apk:
-    if: ${{ inputs.cible == 'APK' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    defaults:
-      run:
-        working-directory: build
-    steps:
-      - uses: actions/checkout@v4
-      - name: Dezipper
-        working-directory: .
-        run: |
-          # Dezippe TOUS les zip du depot (sauf cle-de-signature), dans l'ordre naturel des numeros de version.
-          # Les noms n'ont pas d'importance, seul l'ordre compte : logiciel complet, puis OCR, puis correctifs plus recents.
-          mkdir -p build
-          mapfile -t FILES < <(ls -1 | grep -iE '\.zip$' | grep -viE 'cle-de-signature' | sort -V)
-          if [ "${#FILES[@]}" -gt 0 ]; then
-            echo "Archives du logiciel (fusionnees) :"
-            for Z in "${FILES[@]}"; do echo " - $Z"; unzip -oq "$Z" -d build; done
-          elif [ -d electron ] && [ -d site ]; then
-            echo "Pas de zip : le depot contient deja le logiciel"
-            tar --exclude=./build --exclude=./.git -cf - . | tar -xf - -C build
-          else
-            echo "ERREUR : aucun zip et pas de dossier electron/ + site/ a la racine"
-            exit 1
-          fi
-          if [ ! -f build/package.json ]; then
-            P="$(find build -maxdepth 3 -name package.json -not -path '*/node_modules/*' | while read -r f; do d="$(dirname "$f")"; if [ -d "$d/electron" ] && [ -d "$d/site" ]; then echo "$d"; break; fi; done)"
-            echo "Dossier du logiciel trouve : $P"
-            if [ -n "$P" ]; then cp -a "$P"/. build/; fi
-          fi
-          echo "Contenu de build :"
-          ls build
-          if [ ! -f build/package.json ] || [ ! -d build/electron ] || [ ! -d build/site ]; then
-            echo "ERREUR : il manque package.json, electron/ ou site/ dans build."
-            exit 1
-          fi
-          if [ -z "$(ls -A build/site/vendor/tesseract 2>/dev/null)" ]; then
-            echo "ERREUR : moteur OCR absent (site/vendor/tesseract/ vide ou manquant). Deposez le zip OCR dans le depot."
-            exit 1
-          fi
-          echo "OCR present : $(ls build/site/vendor/tesseract | wc -l) fichiers"
-      - name: Marque
-        working-directory: .
-        env:
-          BRAND: '{"version":1,"name":"Excellencia Building","short":"Excellencia","appId":"com.excellencia.building","publicUrl":"https://excellenciabuilding1.netlify.app"}'
-        run: mkdir -p build/clients/proprio && node -e "require('fs').writeFileSync('build/clients/proprio/entreprise.json',process.env.BRAND)"
-      - name: Adresse
-        working-directory: .
-        run: grep -rlE "excellenciabuilding\.netlify\.app" build/site --include=*.js --include=*.html --include=*.json | xargs -r sed -i 's/excellenciabuilding\.netlify\.app/excellenciabuilding1.netlify.app/g' || true
-      - uses: actions/setup-node@v4
-        with: { node-version: 20 }
-      - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 17 }
-      - run: npm install && npm install --no-save --no-audit sharp
-      - run: node scripts/apply-brand.js clients/proprio/entreprise.json
-      - run: npm run build:www
-        env:
-          EXB_OWNER: '1'
-      - run: npm run android:add
-      - run: npm run android:sync
-        env:
-          EXB_OWNER: '1'
-      - run: ./gradlew assembleDebug --no-daemon
-        working-directory: build/android
-      - run: cp build/android/app/build/outputs/apk/debug/app-debug.apk Excellencia-PROPRIETAIRE.apk
-        working-directory: .
-      - name: Publier l'APK dans Releases
-        working-directory: .
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release create "apk-${{ github.run_number }}-${{ github.run_attempt }}" Excellencia-PROPRIETAIRE.apk --title "APK ${{ github.run_number }}" --prerelease
   exe:
-    if: ${{ startsWith(inputs.cible, 'EXE') }}
     runs-on: windows-latest
     timeout-minutes: 45
     defaults:
       run:
         shell: bash
     env:
-      CIBLE_EXE: ${{ inputs.cible == 'EXE-portable' && 'portable' || 'nsis' }}
-      PUBLIER: ${{ inputs.cible == 'EXE-installateur-publier' && 'always' || 'never' }}
     steps:
       - uses: actions/checkout@v4
       - name: Dezipper
@@ -144,13 +59,6 @@ jobs:
       - name: Corriger les noms de fichiers
         working-directory: build/electron
         run: node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));delete p.build.artifactName;p.build.nsis.artifactName='Excellencia-Building-Installateur-\${version}.\${ext}';p.build.portable={artifactName:'Excellencia-Building-Portable-\${version}.\${ext}'};fs.writeFileSync('package.json',JSON.stringify(p,null,2))"
-      - name: Version et publication
-        if: ${{ inputs.cible == 'EXE-installateur-publier' }}
-        working-directory: build/electron
-        env:
-          DEPOT: ${{ github.repository }}
-          NUMERO: ${{ github.run_number }}
-        run: node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));const r=process.env.DEPOT.split('/');p.version='1.0.'+process.env.NUMERO;p.build.publish={provider:'github',owner:r[0],repo:r[1],releaseType:'release'};fs.writeFileSync('package.json',JSON.stringify(p,null,2))"
       - name: Installer
         working-directory: build/electron
         env:
@@ -165,10 +73,9 @@ jobs:
         working-directory: build/electron
         env:
           EXB_OWNER: '1'
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -o pipefail
-          npx electron-builder --win $CIBLE_EXE --x64 --publish $PUBLIER 2>&1 | tee ../../compile-log.txt
+          npx electron-builder --win nsis portable --x64 --publish never 2>&1 | tee ../../compile-log.txt
       - name: Resume de l'erreur (lisible sur telephone)
         if: ${{ failure() && hashFiles('compile-log.txt') != '' }}
         run: |
@@ -183,8 +90,11 @@ jobs:
             tail -n 40 compile-log.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Publier l'EXE dans Releases
-        if: ${{ inputs.cible != 'EXE-installateur-publier' }}
+      - name: Publier l'EXE dans Releases (en zip)
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "exe-${{ github.run_number }}-${{ github.run_attempt }}" build/electron/dist/*.exe --title "EXE ${{ github.run_number }}" --prerelease
+        run: |
+          cd build/electron/dist
+          7z a -tzip ../../../Excellencia-Building-exe.zip *.exe > /dev/null
+          cd ../../..
+          gh release create "exe-${{ github.run_number }}-${{ github.run_attempt }}" Excellencia-Building-exe.zip --title "EXE ${{ github.run_number }}" --prerelease
